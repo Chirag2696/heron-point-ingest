@@ -6,12 +6,15 @@ import sqlite3
 import unicodedata
 from collections import defaultdict
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 UTC = timezone.utc
 CUTOFF = datetime(2026, 12, 16, tzinfo=UTC)
 AS_OF = CUTOFF
+MEASURE_YEAR_END = date(2026, 12, 31)
+OPERATIONS_TZ = ZoneInfo("America/Chicago")
 GAPS = {"CBP", "EED"}
 # Only stakeholder-confirmed variants. Add approved aliases deliberately.
 NICKNAMES = {"kate": "katherine", "katherine": "katherine"}
@@ -301,3 +304,26 @@ class Store:
 def priority(risk,gaps,last,as_of=AS_OF):
     weeks=12 if last is None else min(12,max(0,int((as_of-last).total_seconds()//604800)))
     return (risk or 0)*gaps+weeks
+
+
+def deadline_boost(
+    open_gap_count: int,
+    as_of_date: date,
+    deadline: date = MEASURE_YEAR_END
+) -> int:
+    days_remaining = (deadline - as_of_date).days
+
+    if 0 <= days_remaining < 30:
+        return 3 * open_gap_count
+
+    return 0
+
+
+def contact_on_date(value, local_date: date) -> bool:
+    logged = timestamp(value)
+
+    return bool(
+        logged
+        and logged.astimezone(OPERATIONS_TZ).date()
+        == local_date
+    )

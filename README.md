@@ -88,3 +88,13 @@ Advanced fuzzy matching, manual identity review UI, clinically validated claims 
 ## AI usage note
 
 I used ChatGPT during preparation and implementation to assist with architecture, code generation, testing and documentation.
+
+## Stage 3 — Today's 20
+
+Added GET /v1/worklist/today to return up to 20 eligible members per care manager. The existing worklist and member lookup APIs remain unchanged.
+
+The new endpoint adds three points per open gap when fewer than 30 days remain until December 31, 2026, including the deadline day. Members with outreach already logged on the same Wisconsin calendar date are excluded to avoid repeat calls.
+
+The original priority remains available, alongside deadline_boost and adjusted_priority. The optional as_of_date parameter supports deadline testing against current data; it does not reconstruct historical member state.
+
+The view is generated on demand. Scheduled 07:00 publication and frozen daily lists are deferred. Before operational publication, verify readiness, ranking and eligibility. If a regression occurs, revert the Stage 3 commit and redeploy. No database migration is required.

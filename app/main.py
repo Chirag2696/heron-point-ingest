@@ -1,11 +1,10 @@
-"""FastAPI surface. All member data is synthetic; demo access is not production auth."""
 import hmac
 import json
 import logging
 import os
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
@@ -15,7 +14,17 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from .core import UTC, Store, iso, norm, timestamp
+from .core import (
+    UTC,
+    Store,
+    iso,
+    norm,
+    timestamp,
+    MEASURE_YEAR_END,
+    OPERATIONS_TZ,
+    deadline_boost,
+    contact_on_date,
+)
 
 LOG = logging.getLogger("heron")
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -162,6 +171,108 @@ def create_app(db_path=None, data_dir=None, tokens=None):
     def worklist(care_manager:str,page:int=Query(1,ge=1),page_size:int=Query(25,ge=1,le=100),tenant=Depends(tenant_auth)):
         return listing(tenant,care_manager,page,page_size,worklist=True)
 
+    @api.get(
+        "/v1/worklist/today",
+        summary="Today's 20 for one care manager"
+    )
+    def todays_twenty(
+        care_manager: str = Query(..., min_length=1),
+        as_of_date: date | None = Query(None),
+        tenant=Depends(tenant_auth)
+    ):
+        selected_date = (
+            as_of_date
+            or datetime.now(OPERATIONS_TZ).date()
+        )
+
+        days_remaining = (
+            MEASURE_YEAR_END - selected_date
+        ).days
+
+        with db.connect() as c:
+            ref = db.reference_time(c, tenant)
+            rows = []
+            already_contacted = 0
+
+            records = c.execute(
+                """
+                SELECT payload
+                FROM members
+                WHERE tenant=? AND manager=?
+                """,
+                (tenant, care_manager)
+            )
+
+            for record in records:
+                member = db.enrich(
+                    c, tenant, json.loads(record[0]), ref
+                )
+
+                # Preserve existing contact safety rules.
+                if (
+                    member["do_not_contact"]
+                    or not member["open_gaps"]
+                ):
+                    continue
+
+                # Avoid contacting the same member again today.
+                history = db.history(c, tenant, member)
+
+                contacted_today = (
+                    contact_on_date(
+                        member["last_contact_at"],
+                        selected_date
+                    )
+                    or any(
+                        contact_on_date(
+                            event["logged_at"],
+                            selected_date
+                        )
+                        for event in history
+                    )
+                )
+
+                if contacted_today:
+                    already_contacted += 1
+                    continue
+
+                boost = deadline_boost(
+                    len(member["open_gaps"]),
+                    selected_date
+                )
+
+                member["deadline_boost"] = boost
+                member["adjusted_priority"] = (
+                    member["priority"] + boost
+                )
+
+                rows.append(member)
+
+            # Deterministic ordering when scores are equal.
+            rows.sort(
+                key=lambda m: (
+                    -m["adjusted_priority"], m["id"]
+                )
+            )
+
+            return {
+                "care_manager": care_manager,
+                "as_of_date": selected_date.isoformat(),
+                "timezone": "America/Chicago",
+                "base_priority_as_of": iso(ref),
+                "measure_year_end":
+                    MEASURE_YEAR_END.isoformat(),
+                "days_remaining": days_remaining,
+                "boost_active":
+                    0 <= days_remaining < 30,
+                "limit": 20,
+                "eligible_count": len(rows),
+                "excluded_contacted_today":
+                    already_contacted,
+                "count": min(20, len(rows)),
+                "data": rows[:20]
+            }
+    
     @api.get("/v1/metadata")
     def metadata(tenant=Depends(tenant_auth)):
         with db.connect() as c:
