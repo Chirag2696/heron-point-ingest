@@ -126,9 +126,12 @@ class Store:
     def __init__(self, path):
         self.path = str(path)
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        with self.connect() as c:
+        c = sqlite3.connect(self.path, timeout=15)
+        try:
             c.execute("PRAGMA journal_mode=WAL")
             c.executescript(SCHEMA)
+        finally:
+            c.close()
 
     @contextmanager
     def connect(self, write=False):
@@ -264,6 +267,10 @@ class Store:
         if row is None:
             row=c.execute("SELECT m.payload FROM aliases a JOIN members m ON m.tenant=a.tenant AND m.id=a.id WHERE a.tenant=? AND a.member_key=?",(tenant,ident)).fetchone()
         return json.loads(row[0]) if row else None
+
+    def reference_time(self,c,tenant):
+        times=[timestamp(r[0]) for r in c.execute("SELECT logged_at FROM outreach WHERE tenant=?",(tenant,))]
+        return max([AS_OF,*(t for t in times if t)])
 
     def history(self,c,tenant,member):
         return [dict(r) for r in c.execute("SELECT o.event_id,o.logged_at,o.outcome FROM outreach o JOIN aliases a ON a.tenant=o.tenant AND a.member_key=o.member_key WHERE a.tenant=? AND a.id=? ORDER BY o.logged_at DESC,o.event_id",(tenant,member["id"]))]
