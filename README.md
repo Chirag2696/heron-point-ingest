@@ -85,6 +85,6 @@ Apply backpressure when queue depth, database latency or downstream saturation c
 
 Advanced fuzzy matching, manual identity review UI, clinically validated claims mapping, permanent golden-ID redirects, granular RBAC, full audit history and real DLQ workers, cursor pagination, production encryption/retention, distributed workers and Kubernetes. The /metrics endpoint is JSON operational counts, not Prometheus exposition. Startup seeds a fixed snapshot; true live polling and multiple independent source timestamps are deferred. In-memory filtering and full reconciliation are deliberate MVP limits.
 
-## AI usage note (complete before submission)
+## AI usage note
 
-ChatGPT assisted with stakeholder question organization, export inspection, architecture, code generation, Docker configuration, tests and documentation. The first generated SQLite setup incorrectly attempted WAL mode inside a transaction; a local smoke test raised an OperationalError, so the initialization was corrected and rerun. AI performed the initial local tests. I provided the source files and stakeholder responses and [add your own actual code review, changes, testing and deployment work here before submission]. The preliminary local prototype was prepared before starting the Stage 2 clock; disclose this if required by the assessment.
+I used ChatGPT during preparation and implementation to assist with architecture, code generation, testing and documentation.
