@@ -113,7 +113,7 @@ def validate_claim(row):
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events(tenant TEXT NOT NULL, kind TEXT NOT NULL, hash TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(tenant,kind,hash));
-CREATE TABLE IF NOT EXISTS quarantine(tenant TEXT NOT NULL, kind TEXT NOT NULL, hash TEXT NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(tenant,kind,hash,reason));
+CREATE TABLE IF NOT EXISTS quarantine(tenant TEXT NOT NULL, kind TEXT NOT NULL, hash TEXT NOT NULL, reason TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(tenant,kind,hash,reason));
 CREATE TABLE IF NOT EXISTS members(tenant TEXT NOT NULL, id TEXT NOT NULL, manager TEXT, payload TEXT NOT NULL, PRIMARY KEY(tenant,id));
 CREATE INDEX IF NOT EXISTS members_manager ON members(tenant,manager);
 CREATE TABLE IF NOT EXISTS aliases(tenant TEXT NOT NULL, member_key TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY(tenant,member_key), FOREIGN KEY(tenant,id) REFERENCES members(tenant,id));
@@ -150,7 +150,7 @@ class Store:
             c.close()
 
     def quarantine(self, c, tenant, kind, obj, reason):
-        c.execute("INSERT OR IGNORE INTO quarantine VALUES(?,?,?,?)", (tenant,kind,digest(obj),reason))
+        c.execute("INSERT OR IGNORE INTO quarantine VALUES(?,?,?,?,?)", (tenant,kind,digest(obj),reason,canonical(obj)))
 
     def ingest(self, tenant, documents):
         accepted = replayed = 0
@@ -290,7 +290,8 @@ class Store:
         if not phone(member["phone"]):reasons.append("missing_valid_phone")
         if member["last_contact_outcome"]=="wrong_number":reasons.append("wrong_number_review")
         if "suspect_contact_timestamp" in member["review_flags"] and not latest:reasons.append("suspect_contact")
-        if "ambiguous_identity" in member["review_flags"]:reasons.append("identity_review")
+        if any(f in member["review_flags"] for f in ("ambiguous_identity","incomplete_identity","equal_time_conflict")):reasons.append("identity_review")
+        if member["risk_tier"] is None:reasons.append("missing_risk_tier")
         member["do_not_contact"]=bool(reasons)
         member["contact_block_reasons"]=reasons
         member["priority"]=priority(member["risk_tier"],len(member["open_gaps"]),latest,as_of)

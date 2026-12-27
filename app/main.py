@@ -15,9 +15,10 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from .core import AS_OF, UTC, Store, digest, iso, norm, timestamp
+from .core import UTC, Store, iso, norm, timestamp
 
 LOG = logging.getLogger("heron")
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 BASE = Path(__file__).resolve().parents[1]
 DEMO_TENANT = "heron-point"
@@ -97,7 +98,7 @@ def create_app(db_path=None, data_dir=None, tokens=None):
     @api.get("/admin",response_class=HTMLResponse)
     def admin():
         return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8"><title>Heron Point service status</title>
-<style>body{font:16px system-ui;max-width:680px;margin:72px auto;padding:0 24px;color:#172b36;background:#f5f8fa}main{background:white;border:1px solid #d5e1e5;border-radius:12px;padding:28px}input,button{padding:10px;font:inherit}pre{white-space:pre-wrap}a{color:#14645e}</style><main><h1>Heron Point</h1><p>Synthetic member ingestion service</p><p><a href="/healthz">Health</a> · <a href="/readyz">Readiness</a> · <a href="/docs">API documentation</a></p>
+<style>body{font:16px system-ui;max-width:680px;margin:72px auto;padding:0 24px;color:#172b36;background:#f5f8fa}main{background:white;border:1px solid #d5e1e5;border-radius:12px;padding:28px}input,button{padding:10px;font:inherit}pre{white-space:pre-wrap}a{color:#14645e}</style><main><h1>Heron Point</h1><p>Synthetic member ingestion service</p><p>For the public synthetic-data demo, use the bearer token <code>synthetic-demo-token</code> in the API docs or status form.</p><p><a href="/healthz">Health</a> · <a href="/readyz">Readiness</a> · <a href="/docs">API documentation</a></p>
 <label for="token">Bearer token</label><p><input id="token" type="password" autocomplete="off"><button id="load">Load status</button></p><pre id="status" aria-live="polite">Enter a token to view tenant totals.</pre></main>
 <script>document.getElementById('load').onclick=async()=>{const o=document.getElementById('status');try{const r=await fetch('/v1/status',{headers:{Authorization:'Bearer '+document.getElementById('token').value}});o.textContent=JSON.stringify(await r.json(),null,2)}catch(e){o.textContent='Status unavailable'}};</script></html>""")
 
